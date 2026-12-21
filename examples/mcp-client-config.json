@@ -1,0 +1,1 @@
+{"mcpServers":{"memory-agent":{"args":["-m","memory_agent.mcp_server","--db","team-memory.db"],"command":"python3","cwd":"/path/to/memory-agent"}}}
