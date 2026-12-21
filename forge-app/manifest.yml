@@ -1,0 +1,365 @@
+# memory-agent — Atlassian Forge app exposing shared multi-agent memory
+# as Rovo MCP tools.
+#
+# Manifest shape follows Atlassian's official Rovo MCP module reference:
+# https://developer.atlassian.com/platform/forge/manifest-reference/modules/rovo-mcp/
+#   - one `rovo:mcp` module; `name` <= 30 chars; `tools` lists action
+#     keys (<= 50, each < 64 chars) to expose as MCP tools.
+#   - each tool is an `action` module entry (key/name/function/
+#     actionVerb/description/inputs); action inputs are scalars only
+#     (string/integer/number/boolean), so values travel as JSON text
+#     (`valueJson`) and tag lists as comma-separated text.
+#   - `app.rovo` metadata (tag <= 8 chars, description <= 100 chars,
+#     keywords <= 50 chars combined) is required for rovo:mcp apps
+#     from 2027-01-05; it is included now.
+#
+# There is deliberately no `app.id` yet: run `forge register` once
+# (see README.md) and the Forge CLI writes your app's ID here. Do not
+# invent an ID, and do not re-run register on an app that already has
+# one — that disconnects its environments and storage.
+modules:
+  rovo:mcp:
+    - key: memory-agent-mcp
+      name: Memory Agent MCP
+      tools:
+        - remember
+        - recall
+        - search-memories
+        - list-memories
+        - forget
+        - memory-history
+        - rollback-memory
+        - memory-stats
+        - export-memories
+  action:
+    - key: remember
+      name: Remember a memory
+      function: remember-fn
+      actionVerb: CREATE
+      description: >
+        Create or update a shared memory record. Pass expectedVersion for
+        optimistic concurrency (0 = must not exist yet); a stale write is
+        rejected instead of overwriting a teammate's update. Maps to the
+        memory_write MCP tool.
+      inputs:
+        namespace:
+          title: Namespace
+          type: string
+          required: true
+          description: >
+            Project namespace isolating this memory, e.g. product-launch.
+        key:
+          title: Key
+          type: string
+          required: true
+          description: >
+            Record key inside the namespace, e.g. pricing.
+        valueJson:
+          title: Value (JSON)
+          type: string
+          required: true
+          description: >
+            The value as JSON text, e.g. {"price_usd_month": 15}. Plain text
+            is stored as a string.
+        agent:
+          title: Agent
+          type: string
+          required: true
+          description: >
+            Identity of the calling agent, recorded as provenance and used for
+            visibility checks.
+        visibility:
+          title: Visibility
+          type: string
+          required: false
+          description: >
+            private, team (default) or public. Private records are readable
+            only by their owner.
+        tags:
+          title: Tags
+          type: string
+          required: false
+          description: >
+            Comma-separated tags for retrieval, e.g. pricing,launch.
+        ttlSeconds:
+          title: TTL seconds
+          type: number
+          required: false
+          description: >
+            Optional time-to-live in seconds; the record expires on its own.
+        source:
+          title: Source
+          type: string
+          required: false
+          description: >
+            Where this context came from, kept as provenance.
+        expectedVersion:
+          title: Expected version
+          type: integer
+          required: false
+          description: >
+            Version last read (0 = create only). Omit to write
+            unconditionally.
+    - key: recall
+      name: Recall a memory
+      function: recall-fn
+      actionVerb: GET
+      description: >
+        Read one shared memory record by namespace and key, with its owner,
+        version and provenance. Maps to the memory_read MCP tool.
+      inputs:
+        namespace:
+          title: Namespace
+          type: string
+          required: true
+          description: >
+            Project namespace isolating this memory, e.g. product-launch.
+        key:
+          title: Key
+          type: string
+          required: true
+          description: >
+            Record key inside the namespace, e.g. pricing.
+        agent:
+          title: Agent
+          type: string
+          required: true
+          description: >
+            Identity of the calling agent, recorded as provenance and used for
+            visibility checks.
+    - key: search-memories
+      name: Search memories
+      function: search-fn
+      actionVerb: GET
+      description: >
+        Ranked keyword search across memory keys, tags and values; key and tag
+        hits outrank incidental mentions. Maps to the memory_search MCP tool.
+      inputs:
+        query:
+          title: Query
+          type: string
+          required: true
+          description: >
+            Keywords to search for, e.g. pricing seats.
+        agent:
+          title: Agent
+          type: string
+          required: true
+          description: >
+            Identity of the calling agent, recorded as provenance and used for
+            visibility checks.
+        namespace:
+          title: Namespace
+          type: string
+          required: false
+          description: >
+            Restrict the search to one namespace.
+        tags:
+          title: Tags
+          type: string
+          required: false
+          description: >
+            Comma-separated tags a record must all carry.
+        limit:
+          title: Limit
+          type: integer
+          required: false
+          description: >
+            Maximum number of results to return.
+    - key: list-memories
+      name: List memories
+      function: list-fn
+      actionVerb: GET
+      description: >
+        List recent shared memories, optionally filtered by namespace or tag.
+        Private records of other agents never appear. Maps to the memory_list
+        MCP tool.
+      inputs:
+        agent:
+          title: Agent
+          type: string
+          required: true
+          description: >
+            Identity of the calling agent, recorded as provenance and used for
+            visibility checks.
+        namespace:
+          title: Namespace
+          type: string
+          required: false
+          description: >
+            Restrict the list to one namespace.
+        tag:
+          title: Tag
+          type: string
+          required: false
+          description: >
+            Only records carrying this tag.
+        limit:
+          title: Limit
+          type: integer
+          required: false
+          description: >
+            Maximum number of results to return.
+    - key: forget
+      name: Forget a memory
+      function: forget-fn
+      actionVerb: DELETE
+      description: >
+        Delete a shared memory record. Only the record's owner may delete it.
+        Maps to the memory_delete MCP tool.
+      inputs:
+        namespace:
+          title: Namespace
+          type: string
+          required: true
+          description: >
+            Project namespace isolating this memory, e.g. product-launch.
+        key:
+          title: Key
+          type: string
+          required: true
+          description: >
+            Record key inside the namespace, e.g. pricing.
+        agent:
+          title: Agent
+          type: string
+          required: true
+          description: >
+            Identity of the calling agent, recorded as provenance and used for
+            visibility checks.
+    - key: memory-history
+      name: Memory history
+      function: history-fn
+      actionVerb: GET
+      description: >
+        Audit trail for a memory: who changed it, when, and to what value,
+        newest first. Maps to the memory_history MCP tool.
+      inputs:
+        namespace:
+          title: Namespace
+          type: string
+          required: true
+          description: >
+            Project namespace isolating this memory, e.g. product-launch.
+        key:
+          title: Key
+          type: string
+          required: true
+          description: >
+            Record key inside the namespace, e.g. pricing.
+        limit:
+          title: Limit
+          type: integer
+          required: false
+          description: >
+            Maximum number of results to return.
+    - key: rollback-memory
+      name: Roll back a memory
+      function: rollback-fn
+      actionVerb: UPDATE
+      description: >
+        Restore a memory to an earlier version. The restore is itself a new
+        version, so history is never rewritten. Maps to the memory_rollback MCP
+        tool.
+      inputs:
+        namespace:
+          title: Namespace
+          type: string
+          required: true
+          description: >
+            Project namespace isolating this memory, e.g. product-launch.
+        key:
+          title: Key
+          type: string
+          required: true
+          description: >
+            Record key inside the namespace, e.g. pricing.
+        agent:
+          title: Agent
+          type: string
+          required: true
+          description: >
+            Identity of the calling agent, recorded as provenance and used for
+            visibility checks.
+        toVersion:
+          title: To version
+          type: integer
+          required: true
+          description: >
+            Version number to restore, as shown by the history tool.
+    - key: memory-stats
+      name: Memory stats
+      function: stats-fn
+      actionVerb: GET
+      description: >
+        Record counts by namespace and owner for everything the calling agent
+        may see. Maps to the memory_stats MCP tool.
+      inputs:
+        agent:
+          title: Agent
+          type: string
+          required: true
+          description: >
+            Identity of the calling agent, recorded as provenance and used for
+            visibility checks.
+    - key: export-memories
+      name: Export memories
+      function: export-fn
+      actionVerb: GET
+      description: >
+        Export a portable JSON snapshot (memory-agent/snapshot@1) for handoff to
+        another process, machine or team. Maps to the memory_export MCP tool.
+      inputs:
+        agent:
+          title: Agent
+          type: string
+          required: true
+          description: >
+            Identity of the calling agent, recorded as provenance and used for
+            visibility checks.
+        namespace:
+          title: Namespace
+          type: string
+          required: false
+          description: >
+            Export only this namespace.
+  function:
+    - key: remember-fn
+      handler: index.remember
+    - key: recall-fn
+      handler: index.recall
+    - key: search-fn
+      handler: index.search
+    - key: list-fn
+      handler: index.listMemories
+    - key: forget-fn
+      handler: index.forget
+    - key: history-fn
+      handler: index.memoryHistory
+    - key: rollback-fn
+      handler: index.rollbackMemory
+    - key: stats-fn
+      handler: index.memoryStats
+    - key: export-fn
+      handler: index.exportMemories
+
+permissions:
+  scopes:
+    # Forge hosted storage (@forge/kvs) only. This app reads no Jira or
+    # Confluence data; memories live in the app's own storage, scoped
+    # to the site where the app is installed.
+    - storage:app
+app:
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  rovo:
+    tag: memagent
+    description: Shared memory for agent teams - remember, recall, search, audit, roll back.
+    keywords:
+      - memory
+      - shared-context
+      - agents
+      - provenance
+  # id: written here by `forge register` (ari:cloud:ecosystem::app/<uuid>)
